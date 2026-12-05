@@ -1,10 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { FolderSearch, RefreshCw, Sparkles, AlertCircle } from "lucide-react";
-import {
-  fetchDefaultInfo,
-  packRepository,
-  scanRepository,
-} from "./api/bentoApi";
+import { fetchDefaultInfo, packRepository, scanRepository } from "./api/bentoApi";
 import { FileTree } from "./components/FileTree";
 import { OutputPreview } from "./components/OutputPreview";
 import { OptionsBar } from "./components/OptionsBar";
@@ -16,9 +12,7 @@ export function App() {
   const [compressSpaces, setCompressSpaces] = useState(false);
   const [includeHidden, setIncludeHidden] = useState(false);
   const [respectGitignore, setRespectGitignore] = useState(true);
-  const [customIgnoreText, setCustomIgnoreText] = useState(
-    "node_modules, .git, dist, build, vendor",
-  );
+  const [customIgnoreText, setCustomIgnoreText] = useState("node_modules, .git, dist, build, vendor");
 
   const [scanData, setScanData] = useState<ScanResult | null>(null);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
@@ -99,23 +93,19 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col p-4 gap-4">
-      {/* Header Bento */}
-      <header className="flex flex-wrap items-center justify-between gap-4 bg-slate-900 border border-slate-800 rounded-xl px-5 py-3.5">
+    <div className="h-screen overflow-hidden bg-slate-950 text-slate-100 flex flex-col p-4 gap-4">
+      {/* Header Bento fixo */}
+      <header className="shrink-0 flex flex-wrap items-center justify-between gap-4 bg-slate-900 border border-slate-800 rounded-xl px-5 py-3.5">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold text-lg">
             弁当
           </div>
           <div>
             <h1 className="font-semibold text-base tracking-tight text-slate-100">
-              Bento{" "}
-              <span className="text-xs font-normal text-slate-400">
-                Repository Context Packer
-              </span>
+              Bento <span className="text-xs font-normal text-slate-400">Repository Context Packer</span>
             </h1>
             <p className="text-xs text-slate-400">
-              Compartimentalize arquitetura e código-fonte em XML ou Markdown
-              para IA
+              Compartimentalize arquitetura e código-fonte em XML ou Markdown para IA
             </p>
           </div>
         </div>
@@ -123,10 +113,7 @@ export function App() {
         {/* Barra de Caminho */}
         <div className="flex items-center gap-2 flex-1 max-w-2xl">
           <div className="relative flex-1">
-            <FolderSearch
-              size={16}
-              className="absolute left-3 top-2.5 text-slate-400"
-            />
+            <FolderSearch size={16} className="absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
               value={rootPath}
@@ -157,40 +144,39 @@ export function App() {
       </header>
 
       {error && (
-        <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-950/60 border border-red-800 text-red-200 text-sm">
+        <div className="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-950/60 border border-red-800 text-red-200 text-sm">
           <AlertCircle size={16} />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Bento Grid Principal */}
-      <main className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
-        {/* Coluna Esquerda: Compartimentos + Configurações */}
-        <div className="lg:col-span-4 flex flex-col gap-4 min-h-[500px]">
-          {/* Bloco de Opções */}
-          <OptionsBar
-            format={format}
-            onFormatChange={setFormat}
-            respectGitignore={respectGitignore}
-            onRespectGitignoreChange={setRespectGitignore}
-            compressSpaces={compressSpaces}
-            onCompressSpacesChange={setCompressSpaces}
-            includeHidden={includeHidden}
-            onIncludeHiddenChange={setIncludeHidden}
-            stripComments={stripComments}
-            onStripCommentsChange={setStripComments}
-            maxFileSizeKB={maxFileSizeKB}
-            onMaxFileSizeKBChange={setMaxFileSizeKB}
-            customIgnoreText={customIgnoreText}
-            onCustomIgnoreTextChange={setCustomIgnoreText}
-          />
+      {/* Bento Grid Principal travado na altura restante */}
+      <main className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0 overflow-hidden">
+        {/* Coluna Esquerda: Opções fixas + Árvore com scroll próprio */}
+        <div className="lg:col-span-4 flex flex-col gap-4 h-full min-h-0">
+          <div className="shrink-0">
+            <OptionsBar
+              format={format}
+              onFormatChange={setFormat}
+              respectGitignore={respectGitignore}
+              onRespectGitignoreChange={setRespectGitignore}
+              compressSpaces={compressSpaces}
+              onCompressSpacesChange={setCompressSpaces}
+              includeHidden={includeHidden}
+              onIncludeHiddenChange={setIncludeHidden}
+              stripComments={stripComments}
+              onStripCommentsChange={setStripComments}
+              maxFileSizeKB={maxFileSizeKB}
+              onMaxFileSizeKBChange={setMaxFileSizeKB}
+              customIgnoreText={customIgnoreText}
+              onCustomIgnoreTextChange={setCustomIgnoreText}
+            />
+          </div>
 
-          {/* Bloco da Árvore de Compartimentos */}
-          <section className="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col min-h-0">
-            <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-800">
+          <section className="flex-1 min-h-0 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col">
+            <div className="shrink-0 flex items-center justify-between mb-2 pb-2 border-b border-slate-800">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Compartimentos ({selectedPaths.size}/{scanData?.totalFiles ?? 0}
-                )
+                Compartimentos ({selectedPaths.size}/{scanData?.totalFiles ?? 0})
               </span>
               {scanData && (
                 <button
@@ -204,37 +190,24 @@ export function App() {
                   }
                   className="text-xs text-amber-400 hover:underline"
                 >
-                  {selectedPaths.size === scanData.files.length
-                    ? "Desmarcar todos"
-                    : "Selecionar todos"}
+                  {selectedPaths.size === scanData.files.length ? "Desmarcar todos" : "Selecionar todos"}
                 </button>
               )}
             </div>
 
-            <div className="flex-1 overflow-auto pr-1">
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
               {scanData?.tree ? (
-                <FileTree
-                  node={scanData.tree}
-                  selectedPaths={selectedPaths}
-                  onTogglePaths={togglePaths}
-                />
+                <FileTree node={scanData.tree} selectedPaths={selectedPaths} onTogglePaths={togglePaths} />
               ) : (
-                <p className="text-xs text-slate-500 py-4 text-center">
-                  Nenhum arquivo carregado.
-                </p>
+                <p className="text-xs text-slate-500 py-4 text-center">Nenhum arquivo carregado.</p>
               )}
             </div>
           </section>
         </div>
 
-        {/* Coluna Direita: Preview do Pacote Gerado */}
-        <div className="lg:col-span-8 min-h-[500px]">
-          <OutputPreview
-            content={packedContent}
-            meta={packedMeta}
-            format={format}
-            loading={loading}
-          />
+        {/* Coluna Direita: Preview fixo na tela com scroll interno */}
+        <div className="lg:col-span-8 h-full min-h-0">
+          <OutputPreview content={packedContent} meta={packedMeta} format={format} loading={loading} />
         </div>
       </main>
     </div>

@@ -1,7 +1,7 @@
 .PHONY: dev-backend dev-frontend build
 
 dev-backend:
-	cd backend && go run ./cmd/bento -serve -port 8080
+	cd backend && go run ./cmd/bentopacker -serve -port 8080
 
 dev-frontend:
 	cd frontend && npm install && npm run dev
