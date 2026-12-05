@@ -39,23 +39,44 @@ export function App() {
   });
 
   const handleScan = async (targetPath = rootPath) => {
+    const cleanPath = targetPath.trim();
+    if (!cleanPath) {
+      setError("Informe o caminho completo de um diretório válido.");
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
-      const opts = { ...buildOptions([]), rootPath: targetPath };
+      const opts = { ...buildOptions([]), rootPath: cleanPath };
       const res = await scanRepository(opts);
-      setScanData(res);
-      const allPaths = new Set(res.files.map((f) => f.path));
+
+      const safeFiles = Array.isArray(res?.files) ? res.files : [];
+      const safeRes: ScanResult = {
+        ...res,
+        files: safeFiles,
+        totalFiles: res?.totalFiles ?? safeFiles.length,
+        estimatedTokens: res?.estimatedTokens ?? 0,
+      };
+
+      setScanData(safeRes);
+      const allPaths = new Set(safeFiles.map((f) => f.path));
       setSelectedPaths(allPaths);
+
+      if (safeFiles.length === 0) {
+        setPackedContent("");
+        setPackedMeta(safeRes);
+        return;
+      }
 
       const packed = await packRepository({
         ...opts,
         selectedPaths: Array.from(allPaths),
       });
-      setPackedContent(packed.content);
-      setPackedMeta(packed.meta);
+      setPackedContent(packed?.content ?? "");
+      setPackedMeta(packed?.meta ?? safeRes);
     } catch (err: any) {
-      setError(err.message);
+      setError(err?.message || "Erro inesperado ao escanear o diretório.");
     } finally {
       setLoading(false);
     }
@@ -118,7 +139,13 @@ export function App() {
               type="text"
               value={rootPath}
               onChange={(e) => setRootPath(e.target.value)}
-              placeholder="/caminho/do/repositorio"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleScan();
+                }
+              }}
+              placeholder="Ex: C:\projetos\meu-repo ou /home/usuario/meu-repo"
               className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-950 border border-slate-700 rounded-lg focus:outline-none focus:border-amber-500 font-mono"
             />
           </div>
@@ -195,7 +222,7 @@ export function App() {
               )}
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+            <div className="flex-1 min-h-0">
               {scanData?.tree ? (
                 <FileTree node={scanData.tree} selectedPaths={selectedPaths} onTogglePaths={togglePaths} />
               ) : (

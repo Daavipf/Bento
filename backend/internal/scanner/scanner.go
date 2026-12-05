@@ -57,8 +57,8 @@ func Scan(opts config.PackOptions) (*ScanResult, error) {
 	}
 
 	dirMap := map[string]*FileNode{"": rootNode}
-	var allFiles []*FileNode
-	var skipped []string
+	allFiles := make([]*FileNode, 0)
+	skipped := make([]string, 0)
 	var totalBytes int64
 	var totalTokens int
 
@@ -202,7 +202,7 @@ func pruneEmptyDirs(n *FileNode) bool {
 	if !n.IsDir {
 		return true
 	}
-	var kept []*FileNode
+	kept := make([]*FileNode, 0)
 	for _, child := range n.Children {
 		if pruneEmptyDirs(child) {
 			kept = append(kept, child)
