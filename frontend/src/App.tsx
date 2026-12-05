@@ -2,35 +2,38 @@ import React, { useEffect, useState } from "react";
 import { FolderSearch, RefreshCw, Sparkles, AlertCircle } from "lucide-react";
 import { fetchDefaultInfo, packRepository, scanRepository } from "./api/bentoApi";
 import { FileTree } from "./components/FileTree";
-import { OutputPreview } from "./components/OutputPreview";
 import { OptionsBar } from "./components/OptionsBar";
+import { OutputPreview } from "./components/OutputPreview";
 import { type OutputFormat, type PackOptions, type ScanResult } from "./types";
 
 export function App() {
   const [rootPath, setRootPath] = useState(".");
+  const [activeScannedPath, setActiveScannedPath] = useState<string | null>(null);
+
   const [format, setFormat] = useState<OutputFormat>("xml");
   const [compressSpaces, setCompressSpaces] = useState(false);
   const [includeHidden, setIncludeHidden] = useState(false);
   const [respectGitignore, setRespectGitignore] = useState(true);
+  const [stripComments, setStripComments] = useState(false);
+  const [maxFileSizeKB, setMaxFileSizeKB] = useState(512);
   const [customIgnoreText, setCustomIgnoreText] = useState("node_modules, .git, dist, build, vendor");
 
   const [scanData, setScanData] = useState<ScanResult | null>(null);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [packedContent, setPackedContent] = useState("");
   const [packedMeta, setPackedMeta] = useState<ScanResult | null>(null);
-  const [stripComments, setStripComments] = useState(false);
-  const [maxFileSizeKB, setMaxFileSizeKB] = useState(512);
-  const [loading, setLoading] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [packing, setPacking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const buildOptions = (pathsOverride?: string[]): PackOptions => ({
-    rootPath,
+  const buildOptions = (targetPath: string, pathsOverride?: string[]): PackOptions => ({
+    rootPath: targetPath,
     format,
     includeHidden,
     respectGitignore,
-    stripComments: false,
+    stripComments,
     compressSpaces,
-    maxFileSizeKB: 512,
+    maxFileSizeKB,
     customIgnores: customIgnoreText
       .split(",")
       .map((s) => s.trim())
@@ -38,6 +41,7 @@ export function App() {
     selectedPaths: pathsOverride ?? Array.from(selectedPaths),
   });
 
+  // Disparado APENAS inicialmente ou ao clicar em "Escanear" / pressionar Enter
   const handleScan = async (targetPath = rootPath) => {
     const cleanPath = targetPath.trim();
     if (!cleanPath) {
@@ -45,10 +49,10 @@ export function App() {
       return;
     }
 
-    setLoading(true);
+    setScanning(true);
     setError(null);
     try {
-      const opts = { ...buildOptions([]), rootPath: cleanPath };
+      const opts = buildOptions(cleanPath, []);
       const res = await scanRepository(opts);
 
       const safeFiles = Array.isArray(res?.files) ? res.files : [];
@@ -62,40 +66,15 @@ export function App() {
       setScanData(safeRes);
       const allPaths = new Set(safeFiles.map((f) => f.path));
       setSelectedPaths(allPaths);
-
-      if (safeFiles.length === 0) {
-        setPackedContent("");
-        setPackedMeta(safeRes);
-        return;
-      }
-
-      const packed = await packRepository({
-        ...opts,
-        selectedPaths: Array.from(allPaths),
-      });
-      setPackedContent(packed?.content ?? "");
-      setPackedMeta(packed?.meta ?? safeRes);
+      setActiveScannedPath(cleanPath);
     } catch (err: any) {
       setError(err?.message || "Erro inesperado ao escanear o diretório.");
     } finally {
-      setLoading(false);
+      setScanning(false);
     }
   };
 
-  const handlePack = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const packed = await packRepository(buildOptions());
-      setPackedContent(packed.content);
-      setPackedMeta(packed.meta);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Carga inicial
   useEffect(() => {
     fetchDefaultInfo()
       .then((info) => {
@@ -105,6 +84,51 @@ export function App() {
       .catch(() => handleScan("."));
   }, []);
 
+  // Atualização em tempo real ao marcar/desmarcar arquivos ou trocar XML/Markdown
+  useEffect(() => {
+    if (!activeScannedPath || !scanData) return;
+
+    // Se todos os arquivos foram desmarcados, limpa imediatamente sem chamar a API
+    if (selectedPaths.size === 0) {
+      setPackedContent("");
+      setPackedMeta({
+        ...scanData,
+        files: [],
+        totalFiles: 0,
+        totalBytes: 0,
+        estimatedTokens: 0,
+      });
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setPacking(true);
+      setError(null);
+      try {
+        const opts = buildOptions(activeScannedPath, Array.from(selectedPaths));
+        const packed = await packRepository(opts);
+        if (!cancelled) {
+          setPackedContent(packed?.content ?? "");
+          setPackedMeta(packed?.meta ?? null);
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setError(err?.message || "Erro ao atualizar pacote.");
+        }
+      } finally {
+        if (!cancelled) {
+          setPacking(false);
+        }
+      }
+    }, 120);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [activeScannedPath, scanData, selectedPaths, format, compressSpaces, stripComments]);
+
   const togglePaths = (paths: string[], checked: boolean) => {
     setSelectedPaths((prev) => {
       const next = new Set(prev);
@@ -112,6 +136,8 @@ export function App() {
       return next;
     });
   };
+
+  const isLoading = scanning || packing;
 
   return (
     <div className="h-screen overflow-hidden bg-slate-950 text-slate-100 flex flex-col p-4 gap-4">
@@ -131,7 +157,7 @@ export function App() {
           </div>
         </div>
 
-        {/* Barra de Caminho */}
+        {/* Barra de Caminho (atualiza apenas ao clicar em Escanear ou Enter) */}
         <div className="flex items-center gap-2 flex-1 max-w-2xl">
           <div className="relative flex-1">
             <FolderSearch size={16} className="absolute left-3 top-2.5 text-slate-400" />
@@ -152,20 +178,11 @@ export function App() {
           <button
             type="button"
             onClick={() => handleScan()}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+            disabled={scanning}
+            className="flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-50 transition"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={scanning ? "animate-spin" : ""} />
             Escanear
-          </button>
-          <button
-            type="button"
-            onClick={handlePack}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 transition"
-          >
-            <Sparkles size={14} />
-            Empacotar
           </button>
         </div>
       </header>
@@ -177,7 +194,7 @@ export function App() {
         </div>
       )}
 
-      {/* Bento Grid Principal travado na altura restante */}
+      {/* Bento Grid Principal */}
       <main className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0 overflow-hidden">
         {/* Coluna Esquerda: Opções fixas + Árvore com scroll próprio */}
         <div className="lg:col-span-4 flex flex-col gap-4 h-full min-h-0">
@@ -205,7 +222,7 @@ export function App() {
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                 Compartimentos ({selectedPaths.size}/{scanData?.totalFiles ?? 0})
               </span>
-              {scanData && (
+              {scanData && scanData.files.length > 0 && (
                 <button
                   type="button"
                   onClick={() =>
@@ -234,7 +251,7 @@ export function App() {
 
         {/* Coluna Direita: Preview fixo na tela com scroll interno */}
         <div className="lg:col-span-8 h-full min-h-0">
-          <OutputPreview content={packedContent} meta={packedMeta} format={format} loading={loading} />
+          <OutputPreview content={packedContent} meta={packedMeta} format={format} loading={isLoading} />
         </div>
       </main>
     </div>

@@ -15,9 +15,11 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({ content, meta, for
   const [wordWrap, setWordWrap] = useState(true);
 
   const lines = useMemo(() => {
-    if (!content || !showLineNumbers) return [];
+    if (!content) return [];
     return content.split("\n");
-  }, [content, showLineNumbers]);
+  }, [content]);
+
+  const totalLines = lines.length;
 
   const handleCopy = async () => {
     if (!content) return;
@@ -47,7 +49,12 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({ content, meta, for
           <span className="font-medium text-slate-200 truncate">Bento Box ({format.toUpperCase()})</span>
           {meta && (
             <div className="flex items-center gap-2 text-xs shrink-0">
-              <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">{meta.totalFiles} arquivos</span>
+              <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                {meta.totalFiles} {meta.totalFiles === 1 ? "arquivo" : "arquivos"}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono">
+                {totalLines.toLocaleString()} {totalLines === 1 ? "linha" : "linhas"}
+              </span>
               <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 font-mono">
                 ~{meta.estimatedTokens.toLocaleString()} tokens
               </span>
@@ -57,7 +64,6 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({ content, meta, for
 
         {/* Controles de visualização e exportação */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* Grupo de alternância de exibição */}
           <div className="inline-flex items-center rounded-lg bg-slate-950 p-0.5 gap-1 border border-slate-800">
             <button
               type="button"
@@ -114,11 +120,11 @@ export const OutputPreview: React.FC<OutputPreviewProps> = ({ content, meta, for
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-slate-950 font-mono text-xs text-slate-300 leading-relaxed">
         {loading ? (
           <div className="flex items-center justify-center h-full text-slate-400 p-4">
-            Organizando compartimentos do repositório...
+            Atualizando compartimentos do Bento...
           </div>
         ) : !content ? (
           <div className="flex items-center justify-center h-full text-slate-500 p-4">
-            Selecione um diretório e clique em "Empacotar".
+            Nenhum compartimento selecionado. Marque arquivos na árvore lateral para gerar o contexto.
           </div>
         ) : showLineNumbers ? (
           <div className="py-3 min-w-full inline-block">
