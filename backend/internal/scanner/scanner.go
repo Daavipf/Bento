@@ -102,6 +102,24 @@ func Scan(opts config.PackOptions) (*ScanResult, error) {
 			return nil
 		}
 
+		// Adiciona o nó à árvore arquitetural completa do projeto
+		treeNode := &FileNode{
+			Name:     d.Name(),
+			Path:     relSlash,
+			IsDir:    false,
+			Size:     info.Size(),
+			Language: detectLanguage(d.Name()),
+		}
+
+		if parent, ok := dirMap[parentRel]; ok {
+			parent.Children = append(parent.Children, treeNode)
+		}
+
+		// Se o arquivo foi desmarcado na UI, mantém na árvore geral mas omite o conteúdo
+		if !eng.IsSelected(relSlash) {
+			return nil
+		}
+
 		if opts.MaxFileSizeKB > 0 && info.Size() > opts.MaxFileSizeKB*1024 {
 			skipped = append(skipped, fmt.Sprintf("%s (excede %dKB)", relSlash, opts.MaxFileSizeKB))
 			return nil
@@ -124,22 +142,12 @@ func Scan(opts config.PackOptions) (*ScanResult, error) {
 		}
 
 		tokens := estimateTokens(content)
-		node := &FileNode{
-			Name:     d.Name(),
-			Path:     relSlash,
-			IsDir:    false,
-			Size:     int64(len(content)),
-			Tokens:   tokens,
-			Language: detectLanguage(d.Name()),
-			Content:  content,
-		}
+		treeNode.Size = int64(len(content))
+		treeNode.Tokens = tokens
+		treeNode.Content = content
 
-		if parent, ok := dirMap[parentRel]; ok {
-			parent.Children = append(parent.Children, node)
-		}
-
-		allFiles = append(allFiles, node)
-		totalBytes += node.Size
+		allFiles = append(allFiles, treeNode)
+		totalBytes += treeNode.Size
 		totalTokens += tokens
 		return nil
 	})

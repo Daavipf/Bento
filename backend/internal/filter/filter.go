@@ -16,11 +16,13 @@ type Engine struct {
 	gitIgnore *ignore.GitIgnore
 	customIgn *ignore.GitIgnore
 	selected  map[string]bool
+	hasSelect bool
 }
 
 func NewEngine(opts config.PackOptions) (*Engine, error) {
 	e := &Engine{
-		opts: opts,
+		opts:      opts,
+		hasSelect: len(opts.SelectedPaths) > 0,
 	}
 
 	if opts.RespectGitignore {
@@ -37,7 +39,7 @@ func NewEngine(opts config.PackOptions) (*Engine, error) {
 		e.customIgn = ignore.CompileIgnoreLines(opts.CustomIgnores...)
 	}
 
-	if len(opts.SelectedPaths) > 0 {
+	if e.hasSelect {
 		e.selected = make(map[string]bool, len(opts.SelectedPaths))
 		for _, p := range opts.SelectedPaths {
 			e.selected[filepath.ToSlash(p)] = true
@@ -47,6 +49,7 @@ func NewEngine(opts config.PackOptions) (*Engine, error) {
 	return e, nil
 }
 
+// ShouldIgnore avalia apenas exclusões arquiteturais (.gitignore, padrões ignorados e ocultos).
 func (e *Engine) ShouldIgnore(relPath string, isDir bool) bool {
 	relSlash := filepath.ToSlash(relPath)
 	if relSlash == "." || relSlash == "" {
@@ -71,12 +74,15 @@ func (e *Engine) ShouldIgnore(relPath string, isDir bool) bool {
 		return true
 	}
 
-	// Se houver seleção explícita (via UI), filtra arquivos fora da seleção
-	if !isDir && len(e.selected) > 0 {
-		return !e.selected[relSlash]
-	}
-
 	return false
+}
+
+// IsSelected indica se o conteúdo do arquivo deve ser incluído nos compartimentos empacotados.
+func (e *Engine) IsSelected(relPath string) bool {
+	if !e.hasSelect {
+		return true
+	}
+	return e.selected[filepath.ToSlash(relPath)]
 }
 
 func IsBinary(data []byte) bool {

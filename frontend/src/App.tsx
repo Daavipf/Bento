@@ -88,25 +88,14 @@ export function App() {
   useEffect(() => {
     if (!activeScannedPath || !scanData) return;
 
-    // Se todos os arquivos foram desmarcados, limpa imediatamente sem chamar a API
-    if (selectedPaths.size === 0) {
-      setPackedContent("");
-      setPackedMeta({
-        ...scanData,
-        files: [],
-        totalFiles: 0,
-        totalBytes: 0,
-        estimatedTokens: 0,
-      });
-      return;
-    }
-
     let cancelled = false;
     const timer = setTimeout(async () => {
       setPacking(true);
       setError(null);
       try {
-        const opts = buildOptions(activeScannedPath, Array.from(selectedPaths));
+        // Quando nenhum arquivo está marcado, envia marcador explícito para manter a árvore completa sem conteúdos
+        const pathsToPack = selectedPaths.size === 0 ? ["__none__"] : Array.from(selectedPaths);
+        const opts = buildOptions(activeScannedPath, pathsToPack);
         const packed = await packRepository(opts);
         if (!cancelled) {
           setPackedContent(packed?.content ?? "");
