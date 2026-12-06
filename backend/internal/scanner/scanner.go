@@ -11,17 +11,20 @@ import (
 
 	"github.com/Daavipf/bentopacker/backend/internal/config"
 	"github.com/Daavipf/bentopacker/backend/internal/filter"
+	"github.com/Daavipf/bentopacker/backend/internal/metadata"
 )
 
 type FileNode struct {
-	Name     string      `json:"name"`
-	Path     string      `json:"path"`
-	IsDir    bool        `json:"isDir"`
-	Size     int64       `json:"size"`
-	Tokens   int         `json:"tokens"`
-	Language string      `json:"language"`
-	Content  string      `json:"-"`
-	Children []*FileNode `json:"children,omitempty"`
+	Name        string      `json:"name"`
+	Path        string      `json:"path"`
+	IsDir       bool        `json:"isDir"`
+	Size        int64       `json:"size"`
+	Tokens      int         `json:"tokens"`
+	Language    string      `json:"language"`
+	Description string      `json:"description,omitempty"`
+	Methods     []string    `json:"methods,omitempty"`
+	Content     string      `json:"-"`
+	Children    []*FileNode `json:"children,omitempty"`
 }
 
 type ScanResult struct {
@@ -48,6 +51,8 @@ func Scan(opts config.PackOptions) (*ScanResult, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	repoMeta := metadata.LoadRepoMetadata(absRoot)
 
 	rootName := filepath.Base(absRoot)
 	rootNode := &FileNode{
@@ -90,6 +95,9 @@ func Scan(opts config.PackOptions) (*ScanResult, error) {
 				Path:  relSlash,
 				IsDir: true,
 			}
+			if manual, ok := repoMeta.Files[relSlash]; ok {
+				node.Description = manual.Description
+			}
 			dirMap[relSlash] = node
 			if parent, ok := dirMap[parentRel]; ok {
 				parent.Children = append(parent.Children, node)
@@ -102,41 +110,72 @@ func Scan(opts config.PackOptions) (*ScanResult, error) {
 			return nil
 		}
 
-		// Adiciona o nó à árvore arquitetural completa do projeto
+		lang := detectLanguage(d.Name())
 		treeNode := &FileNode{
 			Name:     d.Name(),
 			Path:     relSlash,
 			IsDir:    false,
 			Size:     info.Size(),
-			Language: detectLanguage(d.Name()),
+			Language: lang,
+		}
+
+		// Aplica metadado manual se existir no bento.meta.json
+		if manual, ok := repoMeta.Files[relSlash]; ok {
+			treeNode.Description = manual.Description
+			if len(manual.Methods) > 0 {
+				treeNode.Methods = manual.Methods
+			}
 		}
 
 		if parent, ok := dirMap[parentRel]; ok {
 			parent.Children = append(parent.Children, treeNode)
 		}
 
-		// Se o arquivo foi desmarcado na UI, mantém na árvore geral mas omite o conteúdo
-		if !eng.IsSelected(relSlash) {
+		isSelected := eng.IsSelected(relSlash)
+
+		// Se não estiver selecionado e não precisarmos extrair metadados automáticos, encerra aqui
+		if !isSelected && !opts.IncludeMetadata {
 			return nil
 		}
 
 		if opts.MaxFileSizeKB > 0 && info.Size() > opts.MaxFileSizeKB*1024 {
-			skipped = append(skipped, fmt.Sprintf("%s (excede %dKB)", relSlash, opts.MaxFileSizeKB))
+			if isSelected {
+				skipped = append(skipped, fmt.Sprintf("%s (excede %dKB)", relSlash, opts.MaxFileSizeKB))
+			}
 			return nil
 		}
 
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			skipped = append(skipped, fmt.Sprintf("%s (erro leitura)", relSlash))
+			if isSelected {
+				skipped = append(skipped, fmt.Sprintf("%s (erro leitura)", relSlash))
+			}
 			return nil
 		}
 
 		if filter.IsBinary(raw) {
-			skipped = append(skipped, fmt.Sprintf("%s (binário)", relSlash))
+			if isSelected {
+				skipped = append(skipped, fmt.Sprintf("%s (binário)", relSlash))
+			}
 			return nil
 		}
 
-		content := string(raw)
+		rawStr := string(raw)
+
+		// Extração automática de símbolos e comentário de cabeçalho
+		if len(treeNode.Methods) == 0 {
+			treeNode.Methods = metadata.ExtractSymbols(lang, rawStr)
+		}
+		if treeNode.Description == "" {
+			treeNode.Description = metadata.ExtractHeaderComment(rawStr)
+		}
+
+		// Se o arquivo está desmarcado na UI, mantém apenas os metadados na árvore
+		if !isSelected {
+			return nil
+		}
+
+		content := rawStr
 		if opts.CompressSpaces {
 			content = compactWhitespace(content)
 		}
@@ -161,7 +200,7 @@ func Scan(opts config.PackOptions) (*ScanResult, error) {
 
 	var treeBuilder strings.Builder
 	treeBuilder.WriteString(rootName + "/\n")
-	renderASCII(rootNode.Children, "", &treeBuilder)
+	renderASCII(rootNode.Children, "", opts.IncludeMetadata, &treeBuilder)
 
 	return &ScanResult{
 		RootName:      rootName,
@@ -185,7 +224,6 @@ func compactWhitespace(s string) string {
 }
 
 func estimateTokens(s string) int {
-	// Heurística padrão para código-fonte (~3.7 caracteres por token)
 	if len(s) == 0 {
 		return 0
 	}
@@ -220,7 +258,7 @@ func pruneEmptyDirs(n *FileNode) bool {
 	return len(n.Children) > 0
 }
 
-func renderASCII(nodes []*FileNode, prefix string, sb *strings.Builder) {
+func renderASCII(nodes []*FileNode, prefix string, includeMeta bool, sb *strings.Builder) {
 	for i, node := range nodes {
 		isLast := i == len(nodes)-1
 		connector := "├── "
@@ -234,10 +272,25 @@ func renderASCII(nodes []*FileNode, prefix string, sb *strings.Builder) {
 		if node.IsDir {
 			suffix = "/"
 		}
-		sb.WriteString(prefix + connector + node.Name + suffix + "\n")
+
+		metaAnnotation := ""
+		if includeMeta {
+			var parts []string
+			if node.Description != "" {
+				parts = append(parts, node.Description)
+			}
+			if !node.IsDir && len(node.Methods) > 0 {
+				parts = append(parts, fmt.Sprintf("[symbols: %s]", strings.Join(node.Methods, ", ")))
+			}
+			if len(parts) > 0 {
+				metaAnnotation = " — " + strings.Join(parts, " ")
+			}
+		}
+
+		sb.WriteString(prefix + connector + node.Name + suffix + metaAnnotation + "\n")
 
 		if node.IsDir && len(node.Children) > 0 {
-			renderASCII(node.Children, nextPrefix, sb)
+			renderASCII(node.Children, nextPrefix, includeMeta, sb)
 		}
 	}
 }

@@ -1,17 +1,31 @@
 import React, { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Folder, FileCode, CheckSquare, Square, Search, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FileCode,
+  CheckSquare,
+  Square,
+  Search,
+  X,
+  Pencil,
+  Check,
+  FileText,
+} from "lucide-react";
 import { type FileNode } from "../types";
 
 interface FileTreeProps {
   node: FileNode;
   selectedPaths: Set<string>;
   onTogglePaths: (paths: string[], checked: boolean) => void;
+  onSaveDescription: (path: string, description: string, methods?: string[]) => Promise<void>;
 }
 
 interface TreeNodeProps {
   node: FileNode;
   selectedPaths: Set<string>;
   onTogglePaths: (paths: string[], checked: boolean) => void;
+  onSaveDescription: (path: string, description: string, methods?: string[]) => Promise<void>;
   depth: number;
   isSearching: boolean;
 }
@@ -25,7 +39,10 @@ function filterTree(node: FileNode, query: string): FileNode | null {
   if (!query) return node;
 
   const q = query.toLowerCase();
-  const selfMatches = node.name.toLowerCase().includes(q) || node.path.toLowerCase().includes(q);
+  const selfMatches =
+    node.name.toLowerCase().includes(q) ||
+    node.path.toLowerCase().includes(q) ||
+    (node.description?.toLowerCase().includes(q) ?? false);
 
   if (!node.isDir) {
     return selfMatches ? node : null;
@@ -42,7 +59,6 @@ function filterTree(node: FileNode, query: string): FileNode | null {
     };
   }
 
-  // Se apenas o nome da pasta deu match sem filhos filtrados, exibe a pasta original
   if (selfMatches) {
     return node;
   }
@@ -50,8 +66,19 @@ function filterTree(node: FileNode, query: string): FileNode | null {
   return null;
 }
 
-const TreeNode: React.FC<TreeNodeProps> = ({ node, selectedPaths, onTogglePaths, depth, isSearching }) => {
+const TreeNode: React.FC<TreeNodeProps> = ({
+  node,
+  selectedPaths,
+  onTogglePaths,
+  onSaveDescription,
+  depth,
+  isSearching,
+}) => {
   const [expanded, setExpanded] = useState(depth < 2);
+  const [editing, setEditing] = useState(false);
+  const [draftDesc, setDraftDesc] = useState(node.description || "");
+  const [saving, setSaving] = useState(false);
+
   const isExpanded = isSearching ? true : expanded;
 
   const descendantFiles = useMemo(() => collectAllFilePaths(node), [node]);
@@ -64,15 +91,36 @@ const TreeNode: React.FC<TreeNodeProps> = ({ node, selectedPaths, onTogglePaths,
     onTogglePaths(descendantFiles, !isAllSelected);
   };
 
+  const handleStartEdit = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setDraftDesc(node.description || "");
+    setEditing(true);
+  };
+
+  const handleCommitEdit = async () => {
+    setSaving(true);
+    try {
+      await onSaveDescription(node.path, draftDesc, node.methods);
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setDraftDesc(node.description || "");
+    setEditing(false);
+  };
+
   return (
     <div>
       <div
-        onClick={() => node.isDir && !isSearching && setExpanded((prev) => !prev)}
+        onClick={() => node.isDir && !isSearching && !editing && setExpanded((prev) => !prev)}
         style={{ paddingLeft: `${(depth - 1) * 14}px` }}
-        title={node.path}
+        title={node.description ? `${node.path} — ${node.description}` : node.path}
         className="flex items-center justify-between py-1 px-2 rounded hover:bg-slate-800/70 cursor-pointer group"
       >
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           {node.isDir ? (
             <span className="text-slate-400 w-4 shrink-0">
               {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -103,10 +151,77 @@ const TreeNode: React.FC<TreeNodeProps> = ({ node, selectedPaths, onTogglePaths,
           )}
 
           <span className="truncate text-slate-200">{node.name}</span>
+
+          {node.description && !editing && (
+            <span
+              className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300/90 truncate max-w-[140px]"
+              title={node.description}
+            >
+              <FileText size={10} className="shrink-0" />
+              <span className="truncate">{node.description}</span>
+            </span>
+          )}
         </div>
 
-        {!node.isDir && <span className="text-xs text-slate-500 ml-2 shrink-0 font-mono">~{node.tokens} tk</span>}
+        <div className="flex items-center gap-1.5 ml-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleStartEdit}
+            title="Editar função/descrição no sistema (bento.meta.json)"
+            className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-amber-400 transition"
+          >
+            <Pencil size={12} />
+          </button>
+
+          {!node.isDir && <span className="text-xs text-slate-500 font-mono">~{node.tokens} tk</span>}
+        </div>
       </div>
+
+      {/* Editor inline de metadados do arquivo/pasta */}
+      {editing && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{ paddingLeft: `${(depth - 1) * 14 + 24}px` }}
+          className="pr-2 py-1.5 flex items-center gap-1.5"
+        >
+          <input
+            type="text"
+            autoFocus
+            disabled={saving}
+            value={draftDesc}
+            onChange={(e) => setDraftDesc(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleCommitEdit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                handleCancelEdit();
+              }
+            }}
+            placeholder="Função deste arquivo/diretório no sistema..."
+            className="flex-1 px-2 py-1 text-xs bg-slate-950 border border-amber-500/60 rounded text-slate-200 placeholder:text-slate-600 focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleCommitEdit}
+            title="Salvar descrição (Enter)"
+            className="p-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-50"
+          >
+            <Check size={13} />
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleCancelEdit}
+            title="Cancelar (Esc)"
+            className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-50"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {node.isDir && isExpanded && node.children && (
         <div>
@@ -116,6 +231,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({ node, selectedPaths, onTogglePaths,
               node={child}
               selectedPaths={selectedPaths}
               onTogglePaths={onTogglePaths}
+              onSaveDescription={onSaveDescription}
               depth={depth + 1}
               isSearching={isSearching}
             />
@@ -126,7 +242,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({ node, selectedPaths, onTogglePaths,
   );
 };
 
-export const FileTree: React.FC<FileTreeProps> = ({ node, selectedPaths, onTogglePaths }) => {
+export const FileTree: React.FC<FileTreeProps> = ({ node, selectedPaths, onTogglePaths, onSaveDescription }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const trimmedQuery = searchQuery.trim();
   const isSearching = trimmedQuery.length > 0;
@@ -150,7 +266,7 @@ export const FileTree: React.FC<FileTreeProps> = ({ node, selectedPaths, onToggl
           onKeyDown={(e) => {
             if (e.key === "Escape") setSearchQuery("");
           }}
-          placeholder="Filtrar por nome ou caminho..."
+          placeholder="Filtrar por nome, caminho ou descrição..."
           className="w-full pl-8 pr-7 py-1 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-amber-500/70"
         />
         {isSearching && (
@@ -195,6 +311,7 @@ export const FileTree: React.FC<FileTreeProps> = ({ node, selectedPaths, onToggl
               node={child}
               selectedPaths={selectedPaths}
               onTogglePaths={onTogglePaths}
+              onSaveDescription={onSaveDescription}
               depth={1}
               isSearching={isSearching}
             />

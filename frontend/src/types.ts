@@ -7,6 +7,7 @@ export interface PackOptions {
   respectGitignore: boolean;
   stripComments: boolean;
   compressSpaces: boolean;
+  includeMetadata: boolean;
   maxFileSizeKB: number;
   customIgnores: string[];
   selectedPaths: string[];
@@ -19,6 +20,8 @@ export interface FileNode {
   size: number;
   tokens: number;
   language: string;
+  description?: string;
+  methods?: string[];
   children?: FileNode[];
 }
 
@@ -36,4 +39,11 @@ export interface ScanResult {
 export interface PackResponse {
   meta: ScanResult;
   content: string;
+}
+
+export interface UpdateMetadataPayload {
+  rootPath: string;
+  path: string;
+  description: string;
+  methods?: string[];
 }

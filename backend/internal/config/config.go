@@ -7,6 +7,15 @@ const (
 	FormatXML      OutputFormat = "xml"
 )
 
+type FileMetadata struct {
+	Description string   `json:"description"`
+	Methods     []string `json:"methods,omitempty"`
+}
+
+type RepoMetadata struct {
+	Files map[string]FileMetadata `json:"files"`
+}
+
 type PackOptions struct {
 	RootPath         string       `json:"rootPath"`
 	Format           OutputFormat `json:"format"`
@@ -14,6 +23,7 @@ type PackOptions struct {
 	RespectGitignore bool         `json:"respectGitignore"`
 	StripComments    bool         `json:"stripComments"`
 	CompressSpaces   bool         `json:"compressSpaces"`
+	IncludeMetadata  bool         `json:"includeMetadata"`
 	MaxFileSizeKB    int64        `json:"maxFileSizeKB"`
 	CustomIgnores    []string     `json:"customIgnores"`
 	SelectedPaths    []string     `json:"selectedPaths"` // Opcional: filtra subconjunto escolhido na UI

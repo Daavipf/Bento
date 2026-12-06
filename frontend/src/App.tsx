@@ -1,10 +1,24 @@
 import React, { useEffect, useState } from "react";
-import { FolderSearch, RefreshCw, Sparkles, AlertCircle } from "lucide-react";
-import { fetchDefaultInfo, packRepository, scanRepository } from "./api/bentoApi";
+import { FolderSearch, RefreshCw, AlertCircle } from "lucide-react";
+import { fetchDefaultInfo, packRepository, scanRepository, updateFileMetadata } from "./api/bentoApi";
 import { FileTree } from "./components/FileTree";
 import { OptionsBar } from "./components/OptionsBar";
 import { OutputPreview } from "./components/OutputPreview";
-import { type OutputFormat, type PackOptions, type ScanResult } from "./types";
+import { type FileNode, type OutputFormat, type PackOptions, type ScanResult } from "./types";
+
+function updateNodeDescription(node: FileNode, targetPath: string, description: string): FileNode {
+  if (node.path === targetPath) {
+    return {
+      ...node,
+      description: description.trim() || undefined,
+    };
+  }
+  if (!node.children) return node;
+  return {
+    ...node,
+    children: node.children.map((child) => updateNodeDescription(child, targetPath, description)),
+  };
+}
 
 export function App() {
   const [rootPath, setRootPath] = useState(".");
@@ -15,6 +29,7 @@ export function App() {
   const [includeHidden, setIncludeHidden] = useState(false);
   const [respectGitignore, setRespectGitignore] = useState(true);
   const [stripComments, setStripComments] = useState(false);
+  const [includeMetadata, setIncludeMetadata] = useState(true);
   const [maxFileSizeKB, setMaxFileSizeKB] = useState(512);
   const [customIgnoreText, setCustomIgnoreText] = useState("node_modules, .git, dist, build, vendor");
 
@@ -33,6 +48,7 @@ export function App() {
     respectGitignore,
     stripComments,
     compressSpaces,
+    includeMetadata,
     maxFileSizeKB,
     customIgnores: customIgnoreText
       .split(",")
@@ -41,7 +57,6 @@ export function App() {
     selectedPaths: pathsOverride ?? Array.from(selectedPaths),
   });
 
-  // Disparado APENAS inicialmente ou ao clicar em "Escanear" / pressionar Enter
   const handleScan = async (targetPath = rootPath) => {
     const cleanPath = targetPath.trim();
     if (!cleanPath) {
@@ -74,7 +89,6 @@ export function App() {
     }
   };
 
-  // Carga inicial
   useEffect(() => {
     fetchDefaultInfo()
       .then((info) => {
@@ -84,7 +98,7 @@ export function App() {
       .catch(() => handleScan("."));
   }, []);
 
-  // Atualização em tempo real ao marcar/desmarcar arquivos ou trocar XML/Markdown
+  // Re-empacota em tempo real ao mudar seleção, formato, compactação ou metadados
   useEffect(() => {
     if (!activeScannedPath || !scanData) return;
 
@@ -93,7 +107,6 @@ export function App() {
       setPacking(true);
       setError(null);
       try {
-        // Quando nenhum arquivo está marcado, envia marcador explícito para manter a árvore completa sem conteúdos
         const pathsToPack = selectedPaths.size === 0 ? ["__none__"] : Array.from(selectedPaths);
         const opts = buildOptions(activeScannedPath, pathsToPack);
         const packed = await packRepository(opts);
@@ -116,7 +129,7 @@ export function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [activeScannedPath, scanData, selectedPaths, format, compressSpaces, stripComments]);
+  }, [activeScannedPath, scanData, selectedPaths, format, compressSpaces, stripComments, includeMetadata]);
 
   const togglePaths = (paths: string[], checked: boolean) => {
     setSelectedPaths((prev) => {
@@ -124,6 +137,31 @@ export function App() {
       paths.forEach((p) => (checked ? next.add(p) : next.delete(p)));
       return next;
     });
+  };
+
+  const handleSaveDescription = async (targetFilePath: string, description: string, methods?: string[]) => {
+    if (!activeScannedPath) return;
+    setError(null);
+    try {
+      await updateFileMetadata({
+        rootPath: activeScannedPath,
+        path: targetFilePath,
+        description,
+        methods,
+      });
+
+      // Atualiza o nó na árvore local, disparando automaticamente a atualização do OutputPreview
+      setScanData((prev) => {
+        if (!prev || !prev.tree) return prev;
+        return {
+          ...prev,
+          tree: updateNodeDescription(prev.tree, targetFilePath, description),
+        };
+      });
+    } catch (err: any) {
+      setError(err?.message || "Erro ao salvar descrição do compartimento.");
+      throw err;
+    }
   };
 
   const isLoading = scanning || packing;
@@ -146,7 +184,7 @@ export function App() {
           </div>
         </div>
 
-        {/* Barra de Caminho (atualiza apenas ao clicar em Escanear ou Enter) */}
+        {/* Barra de Caminho */}
         <div className="flex items-center gap-2 flex-1 max-w-2xl">
           <div className="relative flex-1">
             <FolderSearch size={16} className="absolute left-3 top-2.5 text-slate-400" />
@@ -185,7 +223,7 @@ export function App() {
 
       {/* Bento Grid Principal */}
       <main className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0 overflow-hidden">
-        {/* Coluna Esquerda: Opções fixas + Árvore com scroll próprio */}
+        {/* Coluna Esquerda: Opções + Árvore com edição de metadados */}
         <div className="lg:col-span-4 flex flex-col gap-4 h-full min-h-0">
           <div className="shrink-0">
             <OptionsBar
@@ -199,6 +237,8 @@ export function App() {
               onIncludeHiddenChange={setIncludeHidden}
               stripComments={stripComments}
               onStripCommentsChange={setStripComments}
+              includeMetadata={includeMetadata}
+              onIncludeMetadataChange={setIncludeMetadata}
               maxFileSizeKB={maxFileSizeKB}
               onMaxFileSizeKBChange={setMaxFileSizeKB}
               customIgnoreText={customIgnoreText}
@@ -230,7 +270,12 @@ export function App() {
 
             <div className="flex-1 min-h-0">
               {scanData?.tree ? (
-                <FileTree node={scanData.tree} selectedPaths={selectedPaths} onTogglePaths={togglePaths} />
+                <FileTree
+                  node={scanData.tree}
+                  selectedPaths={selectedPaths}
+                  onTogglePaths={togglePaths}
+                  onSaveDescription={handleSaveDescription}
+                />
               ) : (
                 <p className="text-xs text-slate-500 py-4 text-center">Nenhum arquivo carregado.</p>
               )}

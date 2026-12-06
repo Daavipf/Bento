@@ -23,6 +23,7 @@ func main() {
 	noGitignore := flag.Bool("no-gitignore", false, "Não aplica regras do .gitignore")
 	ignoreFlag := flag.String("ignore", "", "Padrões extras separados por vírgula")
 	maxSizeFlag := flag.Int64("max-size", 512, "Tamanho máximo por arquivo em KB")
+	metaFlag := flag.Bool("meta", false, "Inclui descrições e símbolos extraídos na estrutura de diretórios")
 
 	// Flags do modo Servidor Web
 	serveFlag := flag.Bool("serve", false, "Inicia o servidor HTTP para a interface Web")
@@ -45,6 +46,7 @@ func main() {
 	opts.IncludeHidden = *hiddenFlag
 	opts.RespectGitignore = !*noGitignore
 	opts.MaxFileSizeKB = *maxSizeFlag
+	opts.IncludeMetadata = *metaFlag
 
 	if *ignoreFlag != "" {
 		for _, item := range strings.Split(*ignoreFlag, ",") {

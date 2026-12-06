@@ -1,12 +1,10 @@
-import { type PackOptions, type PackResponse, type ScanResult } from "../types";
+import { type PackOptions, type PackResponse, type ScanResult, type UpdateMetadataPayload } from "../types";
 
 async function parseJsonSafely<T>(res: Response, fallbackError: string): Promise<T> {
   const text = await res.text();
 
   if (!text) {
-    throw new Error(
-      `${fallbackError} (HTTP ${res.status} - resposta vazia. Verifique se o backend Go está rodando na porta 8080)`,
-    );
+    throw new Error(`${fallbackError} (HTTP ${res.status} - resposta vazia. Verifique se o backend Go está rodando)`);
   }
 
   let data: any;
@@ -44,4 +42,13 @@ export async function packRepository(options: PackOptions): Promise<PackResponse
     body: JSON.stringify(options),
   });
   return parseJsonSafely(res, "Erro ao empacotar repositório");
+}
+
+export async function updateFileMetadata(payload: UpdateMetadataPayload): Promise<void> {
+  const res = await fetch("/api/metadata", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  await parseJsonSafely(res, "Erro ao salvar metadados do arquivo");
 }

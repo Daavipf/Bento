@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"github.com/Daavipf/bentopacker/backend/internal/config"
 	"github.com/Daavipf/bentopacker/backend/internal/formatter"
+	"github.com/Daavipf/bentopacker/backend/internal/metadata"
 	"github.com/Daavipf/bentopacker/backend/internal/scanner"
 )
 
@@ -16,11 +18,23 @@ type PackResponse struct {
 	Content string              `json:"content"`
 }
 
+type UpdateMetadataRequest struct {
+	RootPath    string   `json:"rootPath"`
+	Path        string   `json:"path"`
+	Description string   `json:"description"`
+	Methods     []string `json:"methods,omitempty"`
+}
+
 func NewRouter(defaultRoot string) http.Handler {
 	mux := http.NewServeMux()
 
-	// Retorna a estrutura de diretórios e metadados sem o conteúdo pesado
-	mux.HandleFunc("POST /api/scan", func(w http.ResponseWriter, r *http.Request) {
+	// Retorna a estrutura de diretórios e metadados sem o conteúdo completo
+	mux.HandleFunc("/api/scan", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSONError(w, "método não permitido", http.StatusMethodNotAllowed)
+			return
+		}
+
 		var opts config.PackOptions
 		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil {
 			opts = config.DefaultOptions(defaultRoot)
@@ -39,7 +53,12 @@ func NewRouter(defaultRoot string) http.Handler {
 	})
 
 	// Executa o parsing completo e retorna o conteúdo compactado (XML ou Markdown)
-	mux.HandleFunc("POST /api/pack", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/pack", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSONError(w, "método não permitido", http.StatusMethodNotAllowed)
+			return
+		}
+
 		var opts config.PackOptions
 		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil {
 			writeJSONError(w, "payload inválido", http.StatusBadRequest)
@@ -76,8 +95,44 @@ func NewRouter(defaultRoot string) http.Handler {
 		})
 	})
 
+	// Salva ou atualiza a descrição arquitetural de um arquivo/pasta em bento.meta.json
+	mux.HandleFunc("/api/metadata", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSONError(w, "método não permitido", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var req UpdateMetadataRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSONError(w, "payload inválido", http.StatusBadRequest)
+			return
+		}
+
+		root := req.RootPath
+		if root == "" {
+			root = defaultRoot
+		}
+		absRoot, err := filepath.Abs(root)
+		if err != nil {
+			writeJSONError(w, "caminho raiz inválido", http.StatusBadRequest)
+			return
+		}
+		if req.Path == "" {
+			writeJSONError(w, "o campo 'path' do arquivo ou diretório é obrigatório", http.StatusBadRequest)
+			return
+		}
+
+		updated, err := metadata.UpsertFileMetadata(absRoot, req.Path, req.Description, req.Methods)
+		if err != nil {
+			writeJSONError(w, fmt.Sprintf("erro ao salvar metadados: %v", err), http.StatusInternalServerError)
+			return
+		}
+
+		writeJSON(w, updated)
+	})
+
 	// Endpoint auxiliar para sugerir diretório atual
-	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
 		cwd, _ := os.Getwd()
 		if defaultRoot != "" {
 			cwd = defaultRoot

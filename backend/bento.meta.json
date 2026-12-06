@@ -1,0 +1,54 @@
+{
+  "files": {
+    "cmd/bentopacker/main.go": {
+      "description": "Ponto de entrada da aplicação CLI e do servidor HTTP, responsável por interpretar flags de linha de comando e orquestrar o escaneamento, formatação ou inicialização da API web.",
+      "methods": ["main"]
+    },
+    "go.mod": {
+      "description": "Definição do módulo Go do backend e suas dependências diretas (como go-gitignore)."
+    },
+    "go.sum": {
+      "description": "Hashes criptográficos para verificação de integridade das dependências do módulo Go."
+    },
+    "internal/config/config.go": {
+      "description": "Define as estruturas de configuração de empacotamento (PackOptions), metadados de repositório/arquivos, formatos suportados e as opções padrão.",
+      "methods": ["DefaultOptions"]
+    },
+    "internal/filter/filter.go": {
+      "description": "Motor de filtragem responsável por avaliar regras do .gitignore, padrões ignorados customizados, arquivos ocultos, seleção de caminhos e detecção de arquivos binários.",
+      "methods": ["NewEngine", "ShouldIgnore", "IsSelected", "IsBinary"]
+    },
+    "internal/formatter/formatter.go": {
+      "description": "Define a interface comum de formatação de saída e a factory para selecionar o formatador adequado (XML ou Markdown).",
+      "methods": ["GetFormatter"]
+    },
+    "internal/formatter/markdown.go": {
+      "description": "Implementa a serialização do resultado do escaneamento (estatísticas, árvore de diretórios e blocos de código) no formato Markdown.",
+      "methods": ["Format"]
+    },
+    "internal/formatter/xml.go": {
+      "description": "Implementa a serialização do resultado do escaneamento no formato XML utilizando blocos CDATA para preservar o código-fonte e economizar tokens.",
+      "methods": ["Format"]
+    },
+    "internal/metadata/extractor.go": {
+      "description": "Gerencia a leitura e persistência do arquivo bento.meta.json e realiza a extração automática de símbolos (funções, classes, tipos) e comentários de cabeçalho.",
+      "methods": ["LoadRepoMetadata", "UpsertFileMetadata", "ExtractSymbols", "ExtractHeaderComment"]
+    },
+    "internal/scanner/scanner.go": {
+      "description": "Percorre recursivamente o diretório alvo, aplica filtros, coleta metadados, compacta espaços, estima tokens e constrói a árvore ASCII e a lista de arquivos empacotados.",
+      "methods": [
+        "Scan",
+        "compactWhitespace",
+        "estimateTokens",
+        "sortTree",
+        "pruneEmptyDirs",
+        "renderASCII",
+        "detectLanguage"
+      ]
+    },
+    "internal/server/handler.go": {
+      "description": "Configura o roteador HTTP com suporte a CORS e expõe os endpoints REST (/api/scan, /api/pack, /api/metadata e /api/info) para integração com a interface web.",
+      "methods": ["NewRouter", "withCORS", "writeJSON", "writeJSONError"]
+    }
+  }
+}
