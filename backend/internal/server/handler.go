@@ -3,9 +3,12 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/Daavipf/bentopacker/backend/internal/config"
 	"github.com/Daavipf/bentopacker/backend/internal/formatter"
@@ -28,7 +31,6 @@ type UpdateMetadataRequest struct {
 func NewRouter(defaultRoot string) http.Handler {
 	mux := http.NewServeMux()
 
-	// Retorna a estrutura de diretórios e metadados sem o conteúdo completo
 	mux.HandleFunc("/api/scan", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSONError(w, "método não permitido", http.StatusMethodNotAllowed)
@@ -52,7 +54,6 @@ func NewRouter(defaultRoot string) http.Handler {
 		writeJSON(w, res)
 	})
 
-	// Executa o parsing completo e retorna o conteúdo compactado (XML ou Markdown)
 	mux.HandleFunc("/api/pack", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSONError(w, "método não permitido", http.StatusMethodNotAllowed)
@@ -95,7 +96,6 @@ func NewRouter(defaultRoot string) http.Handler {
 		})
 	})
 
-	// Salva ou atualiza a descrição arquitetural de um arquivo/pasta em bento.meta.json
 	mux.HandleFunc("/api/metadata", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSONError(w, "método não permitido", http.StatusMethodNotAllowed)
@@ -131,16 +131,35 @@ func NewRouter(defaultRoot string) http.Handler {
 		writeJSON(w, updated)
 	})
 
-	// Endpoint auxiliar para sugerir diretório atual
 	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
 		cwd, _ := os.Getwd()
 		if defaultRoot != "" {
-			cwd = defaultRoot
+			if abs, err := filepath.Abs(defaultRoot); err == nil {
+				cwd = abs
+			}
 		}
-		writeJSON(w, map[string]string{"defaultPath": cwd})
+		writeJSON(w, map[string]string{
+			"defaultPath": cwd,
+			"version":     "v1.0.0",
+		})
 	})
 
-	return withCORS(mux)
+	// Serve a interface Web React embarcada via go:embed
+	mux.Handle("/", spaHandler())
+
+	return withRequestLog(withCORS(mux))
+}
+
+func withRequestLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			start := time.Now()
+			next.ServeHTTP(w, r)
+			log.Printf("[API] %-4s %-16s (%s)", r.Method, r.URL.Path, time.Since(start).Round(time.Millisecond))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func withCORS(next http.Handler) http.Handler {

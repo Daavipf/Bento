@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { FolderSearch, RefreshCw, AlertCircle } from "lucide-react";
 import { fetchDefaultInfo, packRepository, scanRepository, updateFileMetadata } from "./api/bentoApi";
 import { FileTree } from "./components/FileTree";

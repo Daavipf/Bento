@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 
 package-lock.json
+
+bin
+ui_dist
